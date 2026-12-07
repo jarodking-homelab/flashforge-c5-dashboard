@@ -1,0 +1,120 @@
+{
+ "/detail": {
+  "code": 0,
+  "detail": {
+   "autoShutdown": "close",
+   "autoShutdownTime": 0,
+   "camera": 1,
+   "cameraStreamUrl": "http://192.0.2.44:8080/?action=stream",
+   "chamberFanSpeed": 0,
+   "chamberTargetTemp": 0,
+   "chamberTemp": 22,
+   "coolingFanSpeed": 0,
+   "cumulativeFilament": 2198.033935546875,
+   "cumulativePrintTime": 16306,
+   "currentPrintSpeed": 0,
+   "doorStatus": "close",
+   "errorCode": "",
+   "estimatedLeftLen": 0,
+   "estimatedLeftWeight": 0.0,
+   "estimatedRightLen": 0,
+   "estimatedRightWeight": 0.0,
+   "estimatedTime": 0.0,
+   "externalFanStatus": "close",
+   "fillAmount": 0,
+   "firmwareVersion": "2.0.0",
+   "flashRegisterCode": "REDACTED",
+   "internalFanStatus": "close",
+   "ipAddr": "192.0.2.44",
+   "leftFilamentType": "",
+   "leftTargetTemp": 0,
+   "leftTemp": 21,
+   "lidar": 1,
+   "lightStatus": "open",
+   "location": "Group A",
+   "macAddr": "00:00:5E:00:53:01",
+   "matlStationInfo": {
+    "currentLoadSlot": 0,
+    "currentSlot": 0,
+    "slotCnt": 4,
+    "slotInfos": [
+     {
+      "hasFilament": true,
+      "materialColor": "#1B1B1B",
+      "materialName": "ABS",
+      "slotId": 1
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#FFFFFF",
+      "materialName": "ABS",
+      "slotId": 2
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#21CC3D",
+      "materialName": "PLA",
+      "slotId": 3
+     },
+     {
+      "hasFilament": true,
+      "materialColor": "#F82D29",
+      "materialName": "PLA",
+      "slotId": 4
+     }
+    ],
+    "stateAction": 0,
+    "stateStep": 0
+   },
+   "measure": "256X256X256",
+   "model": "Creator 5 Pro",
+   "name": "Creator 5 Pro",
+   "nozzleCnt": 4,
+   "nozzleModel": "0.4mm;0.4mm;0.4mm;0.4mm",
+   "nozzleStyle": 0,
+   "nozzleTargetTemps": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "nozzleTemps": [
+    21,
+    21,
+    20,
+    22
+   ],
+   "pid": 41,
+   "platTargetTemp": 0,
+   "platTemp": 21,
+   "polarRegisterCode": "REDACTED",
+   "printDuration": 0,
+   "printFileName": "",
+   "printFileThumbUrl": "",
+   "printLayer": 0,
+   "printProgress": 0.0,
+   "printSpeedAdjust": 0.0,
+   "remainingDiskSpace": 2.6893653869628906,
+   "rightFilamentType": "",
+   "rightTargetTemp": 0,
+   "rightTemp": 21,
+   "status": "ready",
+   "targetPrintLayer": 0,
+   "tvoc": 0,
+   "zAxisCompensation": 0.0
+  },
+  "message": "Success"
+ },
+ "/product": {
+  "code": 0,
+  "message": "Success",
+  "product": {
+   "chamberTempCtrlState": 1,
+   "externalFanCtrlState": 0,
+   "internalFanCtrlState": 0,
+   "lightCtrlState": 1,
+   "nozzleTempCtrlState": 1,
+   "platformTempCtrlState": 1
+  }
+ }
+}
