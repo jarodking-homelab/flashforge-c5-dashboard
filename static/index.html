@@ -69,6 +69,7 @@
       <div class="cam-wrap" id="cam-wrap">
         <img id="cam" alt="camera stream">
         <div class="cam-off" id="cam-off" hidden>Camera paused. <button class="btn" id="cam-start">Start</button></div>
+        <div class="cam-off" id="cam-nosignal" hidden>No picture: the printer is not answering.</div>
       </div>
       <div class="row gap wrap">
         <button class="btn ghost" id="cam-toggle">Pause view</button>
@@ -206,10 +207,12 @@
       <div class="tiles" id="stat-tiles"></div>
       <div class="chart-title">Printer utilization (hours/day)</div>
       <div id="util-chart" class="chart small"></div>
-      <table class="jobs">
-        <thead><tr><th></th><th>File</th><th>Started</th><th>Duration</th><th>Result</th><th></th></tr></thead>
-        <tbody id="job-rows"></tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="jobs">
+          <thead><tr><th></th><th>File</th><th>Started</th><th>Duration</th><th>Result</th><th></th></tr></thead>
+          <tbody id="job-rows"></tbody>
+        </table>
+      </div>
     </div>
   </section>
 
