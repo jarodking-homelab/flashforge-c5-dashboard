@@ -186,3 +186,65 @@ def test_image_type_sniffing():
     assert server._img_type(b"\xff\xd8\xff\xe0") == "image/jpeg"
     assert server._img_type(b"BM\x00\x00") == "image/bmp"
     assert server._img_type(b"GIF89a") == "application/octet-stream"
+
+
+# ---- same_origin_writes: a page from another site must not reach the heaters
+# The dashboard has no login, so the browser's own marks (Sec-Fetch-Site, Origin) are what tell its
+# page apart from another site's page posting a form here. Scripts send neither and keep working.
+
+HEAT = {"heater": "tool", "index": 0, "value": 215}
+
+
+def send(headers, method="POST", path="/api/temp", data=None, own_origin=False):
+    """One request through the real middleware and routes; return (status, printer calls)."""
+    dash = FakeDash()
+
+    async def go():
+        app = web.Application(middlewares=[server.same_origin_writes])
+        app["dash"] = dash
+        app.add_routes(server.routes)
+        async with TestClient(TestServer(app)) as client:
+            h = dict(headers)
+            if own_origin:
+                h["Origin"] = f"http://{client.server.host}:{client.server.port}"
+            body = {"data": data} if data is not None else {"json": HEAT}
+            resp = await client.request(method, path, headers=h, **body)
+            return resp.status
+
+    return asyncio.run(go()), dash.printer.calls
+
+
+def test_the_dashboards_own_page_can_heat():
+    status, calls = send({"Sec-Fetch-Site": "same-origin"}, own_origin=True)
+    assert status == 200 and len(calls) == 1
+
+
+def test_a_script_without_browser_headers_can_heat():
+    status, calls = send({})
+    assert status == 200 and len(calls) == 1
+
+
+def test_another_sites_page_is_refused_before_the_printer():
+    for site in ("cross-site", "same-site"):
+        status, calls = send({"Sec-Fetch-Site": site})
+        assert (status, calls) == (403, []), site
+
+
+def test_a_text_plain_form_from_elsewhere_is_refused():
+    # The classic way round "JSON only": a form posting text/plain whose body happens to be JSON.
+    body = '{"heater":"tool","index":0,"value":215,"x":"="}'
+    status, calls = send({"Origin": "http://evil.example", "Content-Type": "text/plain"}, data=body)
+    assert (status, calls) == (403, [])
+
+
+def test_an_origin_on_another_host_is_refused_without_sec_fetch_site():
+    # Older browsers send Origin on a cross-origin POST but not Sec-Fetch-Site.
+    for origin in ("http://192.168.4.99", "null"):
+        status, calls = send({"Origin": origin})
+        assert (status, calls) == (403, []), origin
+
+
+def test_reads_are_not_checked():
+    # The browser's CORS rules already keep another site from reading the answer.
+    status, _ = send({"Sec-Fetch-Site": "cross-site"}, method="GET", path="/api/settings")
+    assert status != 403

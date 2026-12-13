@@ -31,6 +31,7 @@ import re
 import sqlite3
 import tempfile
 import time
+import urllib.parse
 
 import aiohttp
 from aiohttp import web
@@ -478,6 +479,32 @@ async def index(request):
     return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
+# GET and HEAD only read; aiohttp answers OPTIONS itself, and no route allows cross-origin reads.
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+@web.middleware
+async def same_origin_writes(request, handler):
+    """Refuse a change that the browser says a page from another site sent.
+
+    The dashboard has no login: it trusts the LAN. But any web page, opened in a browser on the LAN, can make that
+    browser send a POST here. An HTML form needs no permission to do it, and request.json() parses a text/plain
+    body. Without this check, any page a LAN user opened could heat the nozzles, start a print or upload a file.
+    Browsers say where a request comes from: Sec-Fetch-Site on every request, Origin on every cross-origin
+    POST. The dashboard's own page sends "same-origin". curl, scripts and Home Assistant send neither header, and
+    work as before.
+    """
+    if request.method not in SAFE_METHODS:
+        site = request.headers.get("Sec-Fetch-Site")
+        origin = request.headers.get("Origin")
+        if site is not None and site not in ("same-origin", "none"):
+            return fail(f"refused: a page from another site ({site}) asked for this", 403)
+        # "null" (a sandboxed frame or a file) has no host, so it never matches.
+        if origin is not None and urllib.parse.urlsplit(origin).netloc.lower() != request.host.lower():
+            return fail("refused: the request came from a page on another host", 403)
+    return await handler(request)
+
+
 @web.middleware
 async def static_no_cache(request, handler):
     resp = await handler(request)
@@ -919,7 +946,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     with open(CONFIG_PATH) as f:
         cfg = json.load(f)
-    app = web.Application(client_max_size=1024 ** 3, middlewares=[static_no_cache])
+    app = web.Application(client_max_size=1024 ** 3, middlewares=[same_origin_writes, static_no_cache])
     app["dash"] = Dash(cfg)
     app.add_routes(routes)
     app.router.add_static("/static/", STATIC_DIR, append_version=True)
