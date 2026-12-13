@@ -164,7 +164,7 @@ def test_printer_refusal_is_reported_and_logged():
 def test_unreachable_printer_is_reported_and_logged():
     dash = FakeDash(error=OSError("connection refused"))
     status, body = post("/api/temp", {"heater": "bed", "value": 60}, dash)
-    assert status == 504 and "unreachable" in body["error"]
+    assert status == 504 and body["error"] == server.UNREACHABLE
     assert dash.store.events[0][0] == "command_failed"
 
 

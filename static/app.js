@@ -92,7 +92,7 @@ function onCardOpen(key) {
 
 // ------------------------------------------------------------ theme
 function initTheme() {
-  const t = store.get("theme", "dark");
+  const t = store.get("theme", matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
   document.documentElement.dataset.theme = t;
   $("#btn-theme").onclick = () => {
     const n = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
@@ -114,9 +114,15 @@ function render() {
   $("#conn-dot").classList.toggle("on", S.online);
   $("#conn-dot").title = S.online ? "Printer online" : "Printer not responding";
   $("#offline-banner").hidden = S.online || !S.lastOk;
+  $("#cam-nosignal").hidden = S.online;
   $("#printer-name").textContent = d.name || "Creator 5 Pro";
   const chip = $("#status-chip");
-  chip.textContent = status; chip.className = "chip " + status;
+  // Once the printer stops answering, its last status ("ready", or "unknown" after a restart) is
+  // no longer true. Only the chip says "offline": the cards keep the last known state (the banner
+  // says so), and the notifications keep the real status, or a print seen again after an outage
+  // would announce itself as started.
+  const shown = S.online ? status : "offline";
+  chip.textContent = shown; chip.className = "chip " + shown;
   document.title = status === "printing" ? `${Math.round((d.printProgress || 0) * 100)}% · ${d.name}` : d.name || "Creator 5 Pro";
 
   const printing = status === "printing", paused = ["pause", "paused", "pausing"].includes(status);
@@ -418,10 +424,10 @@ function renderMachine(d) {
   $("#sw-internal").disabled = !S.product.internalFanCtrlState;
   $("#sw-external").disabled = !S.product.externalFanCtrlState;
   const rows = [["Model", d.model], ["Firmware", d.firmwareVersion], ["IP / MAC", `${d.ipAddr || "–"} / ${d.macAddr || "–"}`],
-    ["Build volume", d.measure], ["Nozzles", `${d.nozzleCnt} × ${(d.nozzleModel || "").split(";")[0]}`], ["Location", d.location],
+    ["Build volume", d.measure], ["Nozzles", d.nozzleCnt != null ? `${d.nozzleCnt} × ${(d.nozzleModel || "").split(";")[0]}` : null], ["Location", d.location],
     ["Disk free", d.remainingDiskSpace != null ? d.remainingDiskSpace.toFixed(2) + " GB" : "–"],
     ["Auto shutdown", d.autoShutdown === "open" ? `on (${d.autoShutdownTime} min)` : "off"],
-    ["Lifetime print time", fmtDur(d.cumulativePrintTime * 60)], ["Lifetime filament", d.cumulativeFilament != null ? d.cumulativeFilament.toFixed(1) + " m" : "–"]];
+    ["Lifetime print time", d.cumulativePrintTime != null ? fmtDur(d.cumulativePrintTime * 60) : null], ["Lifetime filament", d.cumulativeFilament != null ? d.cumulativeFilament.toFixed(1) + " m" : "–"]];
   const html = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v ?? "–")}</dd></div>`).join("");
   if ($("#machine-info").innerHTML !== html) $("#machine-info").innerHTML = html;
 }
@@ -576,7 +582,9 @@ async function loadJobs() {
     $("#stat-tiles").innerHTML = [
       tile("Jobs recorded", jobs.length), tile("Success rate", done.length ? Math.round(ok.length / done.length * 100) + "%" : "–"),
       tile("Recorded print time", fmtDur(printSec)), tile("Utilization (7d)", Math.round(u7 / (7 * 864)) + "%"),
-      tile("Lifetime print time", fmtDur((d.cumulativePrintTime || 0) * 60)), tile("Lifetime filament", d.cumulativeFilament ? d.cumulativeFilament.toFixed(0) + " m" : "–"),
+      // unknown (printer off since the dashboard started) is "–", not "0s"
+      tile("Lifetime print time", d.cumulativePrintTime != null ? fmtDur(d.cumulativePrintTime * 60) : "–"),
+      tile("Lifetime filament", d.cumulativeFilament != null ? d.cumulativeFilament.toFixed(0) + " m" : "–"),
     ].join("");
     $("#job-rows").innerHTML = jobs.map(j => {
       const res = j.ended ? j.result : "running", dur = (j.ended || Date.now() / 1000) - j.started;

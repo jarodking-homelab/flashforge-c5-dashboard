@@ -314,7 +314,7 @@ class Dash:
                         await s.post(t["url"], json={"event": kind, "title": title, "message": message,
                                                      "printer": self.state.get("name"), "ts": int(time.time())})
             except Exception as e:
-                self.store.event("notify_failed", f"{t.get('url')}: {e}")
+                self.store.event("notify_failed", f"{t.get('url')}: {describe(e)}")
 
     # ---- job tracking
     async def track(self, d):
@@ -409,7 +409,7 @@ class Dash:
                 self.failures += 1
                 if self.online and self.failures >= OFFLINE_AFTER_FAILURES:
                     self.online = False
-                    await self.notify("printer_offline", "Printer offline", f"No response from printer: {e}")
+                    await self.notify("printer_offline", "Printer offline", f"No response from printer ({describe(e)})")
             self.broadcast()
             if time.time() > prune_at:
                 self.store.prune()
@@ -445,6 +445,24 @@ def fail(msg, status=400):
     return web.json_response({"ok": False, "error": msg}, status=status)
 
 
+def describe(e):
+    """An exception as one line of text, never empty.
+
+    A timeout's str() is "", which turned events into "No response from printer:" with nothing
+    after the colon (hl-1dr.3)."""
+    return str(e) or type(e).__name__
+
+
+# What the browser sees when the printer does not answer. The aiohttp text ("Cannot connect to
+# host 192.168.4.44:8898 ssl:default [Connect call failed ...]") is for the log, not the page.
+UNREACHABLE = "The printer is not answering. It may be switched off."
+
+
+def unreachable(what, e):
+    log.warning("%s: printer unreachable: %s", what, describe(e))
+    return fail(UNREACHABLE, 504)
+
+
 async def command(request, label, coro):
     d = dash(request)
     src = request.remote or "?"
@@ -454,8 +472,8 @@ async def command(request, label, coro):
         d.store.event("command_failed", f"{label}: {e}", src)
         return fail(str(e), 502)
     except Exception as e:
-        d.store.event("command_failed", f"{label}: {e}", src)
-        return fail(f"printer unreachable: {e}", 504)
+        d.store.event("command_failed", f"{label}: {describe(e)}", src)
+        return unreachable(label, e)
     d.store.event("command", label, src)
     return ok()
 
@@ -609,7 +627,7 @@ async def api_files(request):
         try:
             data = await d.printer.gcode_list()
         except Exception as e:
-            return fail(f"printer unreachable: {e}", 504)
+            return unreachable("file list", e)
         d.files_cache = (time.time(), data)
     details = {f.get("gcodeFileName"): f for f in data.get("gcodeListDetail") or []}
     files = []
