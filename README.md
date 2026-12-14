@@ -49,6 +49,12 @@ sudo systemctl daemon-reload && sudo systemctl enable --now printer-dash
 
 Then open `http://<host>/`. Config and data paths can be overridden with the `PRINTER_DASH_CONFIG` and `PRINTER_DASH_DB` environment variables.
 
+The dashboard answers to an IP address, a short name without dots (`printer-dash`) and names under `.local`, `.lan`,
+`.home.arpa`, `.internal` or `.ts.net`, and refuses other names with HTTP 421. A web page could otherwise give itself
+a name that points at your LAN (DNS rebinding) and work the heaters or watch the camera from your own browser. To
+open it under another name, for example behind a reverse proxy, list it in the config:
+`"allowed_hosts": ["printer.example.org"]` for one name, or `".example.org"` for every name under a domain you own.
+
 ## Using it as OrcaSlicer's Device tab
 
 In OrcaSlicer's physical-printer settings, keep the **FlashForge** host type (so sending prints still works) and set the **Device UI** URL to `http://<host>/`.
