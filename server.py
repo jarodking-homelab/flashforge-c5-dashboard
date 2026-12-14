@@ -24,6 +24,7 @@ Config: /etc/printer-dash/config.json   Data: /var/lib/printer-dash/dash.db
 """
 import asyncio
 import base64
+import ipaddress
 import json
 import logging
 import os
@@ -497,6 +498,62 @@ async def index(request):
     return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
+#: Name endings no outsider can register or point at an address of their choosing: special-use and private-use
+#: names (RFC 6762, RFC 8375, ICANN's .internal), and Tailscale's MagicDNS, whose answers Tailscale controls.
+PRIVATE_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".localhost", ".ts.net")
+
+
+def host_allowed(host, extra=()):
+    """Whether the dashboard answers to this Host header (hl-1gb.13.8).
+
+    Allowed: an IP address, a name without a dot (the LAN's own short names), a name under PRIVATE_SUFFIXES, and
+    the names in the config's "allowed_hosts" ("printer.example.org" one name, ".example.org" every name under
+    it). Everything else could be a name an outsider's DNS answers with this dashboard's address.
+    """
+    try:
+        name = (urllib.parse.urlsplit("//" + host).hostname or "").rstrip(".")
+    except ValueError:  # a malformed port or bracket
+        return False
+    if not name:
+        return False
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        pass
+    if "." not in name or name.endswith(PRIVATE_SUFFIXES):
+        return True
+    for allowed in extra:
+        allowed = allowed.lower().rstrip(".")
+        if name == allowed or (allowed.startswith(".") and name.endswith(allowed)):
+            return True
+    return False
+
+
+_refused_names = set()
+
+
+@web.middleware
+async def known_host_names(request, handler):
+    """Refuse a request made under a name the dashboard does not know (DNS rebinding, hl-1gb.13.8).
+
+    same_origin_writes trusts what the browser says about where a request comes from. A page can get round that:
+    its own name, under a domain its author controls, first answers with the author's server and then with this
+    dashboard's LAN address. The browser then treats the page and the dashboard as one site. It sends the page's
+    POSTs as same-origin, and lets the page read the answers, the camera relay included. The page cannot change
+    the Host header, which still carries its own name, so refusing names the dashboard does not know closes that.
+    """
+    if not host_allowed(request.host, request.app.get("allowed_hosts", ())):
+        name = request.host.lower()
+        if name not in _refused_names and len(_refused_names) < 100:  # once per name, and never a flood
+            _refused_names.add(name)
+            log.warning("refused a request for unknown host name %r; add it to allowed_hosts if it is ours",
+                        name[:100])
+        return fail("this dashboard answers only to its own names: add this one to allowed_hosts in its "
+                    "config if it is yours", 421)
+    return await handler(request)
+
+
 # GET and HEAD only read; aiohttp answers OPTIONS itself, and no route allows cross-origin reads.
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -964,8 +1021,10 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     with open(CONFIG_PATH) as f:
         cfg = json.load(f)
-    app = web.Application(client_max_size=1024 ** 3, middlewares=[same_origin_writes, static_no_cache])
+    app = web.Application(client_max_size=1024 ** 3,
+                          middlewares=[known_host_names, same_origin_writes, static_no_cache])
     app["dash"] = Dash(cfg)
+    app["allowed_hosts"] = tuple(cfg.get("allowed_hosts", ()))
     app.add_routes(routes)
     app.router.add_static("/static/", STATIC_DIR, append_version=True)
     app.on_startup.append(on_startup)

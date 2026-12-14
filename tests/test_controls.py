@@ -195,13 +195,14 @@ def test_image_type_sniffing():
 HEAT = {"heater": "tool", "index": 0, "value": 215}
 
 
-def send(headers, method="POST", path="/api/temp", data=None, own_origin=False):
+def send(headers, method="POST", path="/api/temp", data=None, own_origin=False, allowed_hosts=()):
     """One request through the real middleware and routes; return (status, printer calls)."""
     dash = FakeDash()
 
     async def go():
-        app = web.Application(middlewares=[server.same_origin_writes])
+        app = web.Application(middlewares=[server.known_host_names, server.same_origin_writes])
         app["dash"] = dash
+        app["allowed_hosts"] = allowed_hosts
         app.add_routes(server.routes)
         async with TestClient(TestServer(app)) as client:
             h = dict(headers)
@@ -248,3 +249,37 @@ def test_reads_are_not_checked():
     # The browser's CORS rules already keep another site from reading the answer.
     status, _ = send({"Sec-Fetch-Site": "cross-site"}, method="GET", path="/api/settings")
     assert status != 403
+
+
+# ---- DNS rebinding (hl-1gb.13.8): a page whose own name answers with the dashboard's address
+
+REBOUND = {"Host": "rebind.evil.example", "Sec-Fetch-Site": "same-origin", "Origin": "http://rebind.evil.example"}
+
+
+def test_a_rebound_page_cannot_heat():
+    # To the browser this is same-origin, and Origin matches Host: only the name gives it away.
+    status, calls = send(REBOUND)
+    assert (status, calls) == (421, [])
+
+
+def test_a_rebound_page_cannot_read():
+    for path in ("/api/state", "/api/settings", "/"):
+        status, _ = send({"Host": "rebind.evil.example"}, method="GET", path=path)
+        assert status == 421, path
+
+
+def test_the_names_it_answers_to():
+    for host in ("192.168.4.73", "192.168.4.73:80", "[fe80::1]:8080", "localhost:8080", "printer-dash",
+                 "printer-dash.lan", "printer-dash.local", "printer-dash.home.arpa", "printer-dash.internal",
+                 "printer-dash.tail1234.ts.net", "PRINTER-DASH.LAN.", "printer.home.example.org",
+                 "x.lab.example.net"):
+        assert server.host_allowed(host, ("printer.home.example.org", ".lab.example.net")), host
+    for host in ("evil.example", "192.168.4.73.evil.example", "lan.evil.example", "evil-lan.example:80",
+                 "home.example.org", "lab.example.net", "", ":80"):
+        assert not server.host_allowed(host, ("printer.home.example.org", ".lab.example.net")), host
+
+
+def test_a_configured_name_is_answered():
+    status, calls = send({**REBOUND, "Host": "printer.home.example.org", "Origin": "http://printer.home.example.org"},
+                         allowed_hosts=("printer.home.example.org",))
+    assert status == 200 and len(calls) == 1
